@@ -45,6 +45,11 @@ final class SelfAdb {
                     != PackageManager.PERMISSION_GRANTED) {
                 throw new Unavailable("Needs WRITE_SECURE_SETTINGS, granted once from a computer (README, Setup).");
             }
+            // adb over TCP first, when the owner keeps it on: no Wi-Fi wait, no Wireless debugging and so no "Allow
+            // wireless debugging on this network?" prompt that nobody is there to answer when the receiver restarts.
+            try (Shell shell = new Shell(context, "127.0.0.1", log)) {
+                if (shell.connectTcp()) return session(context, log, shell, task);
+            }
             String ip = waitForWifi(context, wifiWaitMs);
             if (ip == null) throw new Unavailable("No Wi-Fi after " + wifiWaitMs / 1000 + " s; nothing changed.");
             ContentResolver resolver = context.getContentResolver();
@@ -52,15 +57,10 @@ final class SelfAdb {
             if (!debuggingWasOn && !switchDebuggingOn(resolver, log)) {
                 throw new Unavailable("Wireless debugging would not stay on: allow it on this network for good (README).");
             }
-            // A paired key otherwise lapses after 7 days without a connection, and restarts can be further apart.
-            // Written only when it isn't already 0 (PR #1, svaldivia12).
-            if (Settings.Global.getLong(resolver, "adb_allowed_connection_time", -1L) != 0L) {
-                Settings.Global.putLong(resolver, "adb_allowed_connection_time", 0L);
-            }
             try (Shell shell = new Shell(context, ip, log)) {
+                keepKeys(resolver);
                 if (!shell.connect()) throw new Unavailable("Could not reach Wireless debugging on this TV.");
-                grantMissing(context, shell, log);
-                return task.run(shell);
+                return session(context, log, shell, task);
             } finally {
                 // Troubleshooting: `settings put global castfix_keep_debugging 1` keeps it on to read the logs.
                 if (!debuggingWasOn && Settings.Global.getInt(resolver, "castfix_keep_debugging", 0) != 1) {
@@ -68,6 +68,22 @@ final class SelfAdb {
                     log.add("Wireless debugging switched off again");
                 }
             }
+        }
+    }
+
+    private static <T> T session(Context context, FixLog log, Shell shell, Task<T> task) throws Exception {
+        keepKeys(context.getContentResolver());
+        grantMissing(context, shell, log);
+        return task.run(shell);
+    }
+
+    /**
+     * A paired key otherwise lapses after 7 days without a connection, and restarts can be further apart.
+     * Written only when it isn't already 0 (PR #1, svaldivia12).
+     */
+    private static void keepKeys(ContentResolver resolver) {
+        if (Settings.Global.getLong(resolver, "adb_allowed_connection_time", -1L) != 0L) {
+            Settings.Global.putLong(resolver, "adb_allowed_connection_time", 0L);
         }
     }
 

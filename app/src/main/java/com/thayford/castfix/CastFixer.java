@@ -211,7 +211,7 @@ final class CastFixer {
         String pid = firstLine(shell.run("pidof " + CAST_RECEIVER));
         log.add("receiver (pid " + pid + ") didn't take the credentials; restarting it");
         long since = deviceTime(shell);
-        shell.run("am crash " + CAST_RECEIVER);
+        shell.run("am crash --user 0 " + CAST_RECEIVER);
         if (!awaitSigner(shell, since, RESTART_WAIT_MS)) return false;
         String started = firstLine(shell.run("pidof " + CAST_RECEIVER));
         Thread.sleep(STABLE_MS);
