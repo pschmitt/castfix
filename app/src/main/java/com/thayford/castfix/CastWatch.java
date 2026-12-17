@@ -22,8 +22,11 @@ public class CastWatch extends JobService {
     /** Schedules the check unless it already is; it then survives restarts by itself. */
     static void schedule(Context context) {
         JobScheduler jobs = context.getSystemService(JobScheduler.class);
-        if (jobs.getPendingJob(JOB_ID) != null) return;
-        jobs.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(context, CastWatch.class))
+        ComponentName job = new ComponentName(context, CastWatch.class);
+        // Compare the class too: the fork's 1.2.1 left its Watchdog job under this id, which an update keeps.
+        JobInfo pending = jobs.getPendingJob(JOB_ID);
+        if (pending != null && pending.getService().equals(job)) return;
+        jobs.schedule(new JobInfo.Builder(JOB_ID, job)
                 .setPeriodic(PERIOD_MS)
                 .setPersisted(true)
                 .build());
